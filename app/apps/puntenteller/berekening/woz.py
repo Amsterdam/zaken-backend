@@ -1,6 +1,7 @@
 from datetime import date
 from decimal import Decimal
 
+from apps.puntenteller.berekening.correcties import monument_soort
 from apps.puntenteller.berekening.helpers import (
     afgerond_op_kwart_punt,
     afronden_naar_beneden_op_hele_punten,
@@ -23,6 +24,7 @@ WOZ_GRENS = Decimal("187")
 WOZ_MINIMALE_WAARDERING = Decimal("186")
 WOZ_MINIMUM_NIEUWBOUW_2015_2019 = Decimal("40")
 NIEUWBOUW_2015_2019_MINIMUM_OVERIGE_PUNTEN = Decimal("110")
+KLEIN_RIJKSMONUMENT_MAXIMUM_M2 = 40
 
 
 def woz_rubriek(
@@ -83,6 +85,7 @@ def woz_cap_regels(
     woz_punten: Decimal,
     overige_punten: Decimal,
     invoer: Gebruikersinvoer,
+    kengetal: Kengetal,
     nieuwbouw_uitzondering: bool,
 ) -> list[Regel]:
     # Beleidsboek 2.11.2 en 2.11.7: WOZ mag maximaal 33% van het totale
@@ -92,7 +95,7 @@ def woz_cap_regels(
         return []
     if overige_punten + woz_punten < WOZ_GRENS or nieuwbouw_uitzondering:
         return []
-    if gebruikt_minimum_woz_waarde(invoer):
+    if gebruikt_minimum_woz_waarde(invoer, kengetal):
         return []
 
     # Omgerekend naar de overige punten: max_woz = (33% / 67%) * overige_punten.
@@ -123,21 +126,31 @@ def woz_cap_regels(
     return regels
 
 
-def gebruikt_minimum_woz_waarde(invoer: Gebruikersinvoer) -> bool:
-    # Beleidsboek 2.11.1: zonder WOZ-waarde geldt de minimum WOZ-waarde.
-    return not invoer.woz_waarde
+def gebruikt_minimum_woz_waarde(invoer: Gebruikersinvoer, kengetal: Kengetal) -> bool:
+    # Beleidsboek 2.11.1: zonder WOZ-waarde geldt de minimum WOZ-waarde. Per
+    # 2027 ook als de WOZ-waarde lager is dan het minimum, ook bij flex- en
+    # containerwoningen.
+    if not invoer.woz_waarde:
+        return True
+    minimum = _minimum_woz_waarde(kengetal, date.today())
+    return minimum is not None and _woz_waarde_na_bouwcorrectie(invoer) < minimum
 
 
 def _woz_regels(
     invoer: Gebruikersinvoer, ruimten: Ruimten, kengetal: Kengetal
 ) -> list[Regel]:
-    if gebruikt_minimum_woz_waarde(invoer):
-        # Beleidsboek 2.11.1 en 2.11.2: de minimum WOZ-waarde die nu geldt, met
-        # de kengetallen die nu gelden.
+    if gebruikt_minimum_woz_waarde(invoer, kengetal):
+        # Beleidsboek 2.11.1 en 2.11.2: de minimum WOZ-waarde die nu geldt. Met
+        # een opgegeven peiljaar de kengetallen van dat peiljaar, anders de
+        # kengetallen die nu gelden.
         vandaag = date.today()
         woz_waarde = _minimum_woz_waarde(kengetal, vandaag)
-        peiljaar = _peiljaar_op(kengetal, vandaag)
-        if woz_waarde is None or peiljaar is None:
+        peiljaar = (
+            invoer.woz_peildatum_jaar
+            if invoer.woz_waarde
+            else _peiljaar_op(kengetal, vandaag)
+        )
+        if woz_waarde is None or not peiljaar:
             return [Regel("Geen WOZ-waarde en geen minimum WOZ-waarde", Decimal("0"))]
         woz_tekst = f"minimum WOZ-waarde € {nl(woz_waarde)}"
     else:
@@ -175,6 +188,13 @@ def _woz_regels(
     if invoer.woz_kleine_nieuwbouwwoning:
         kengetal_2 = kengetallen["onderdeel_2_kleine_nieuwbouwwoning"]
         toelichting_2 = ", kleine nieuwbouwwoning"
+    elif _klein_rijksmonument(invoer, ruimten) and (
+        "onderdeel_2_klein_rijksmonument" in kengetallen
+    ):
+        # Per 2027: een rijksmonument kleiner dan 40 m² (vertrekken en overige
+        # ruimten) heeft ook een afwijkend onderdeel-II-kengetal.
+        kengetal_2 = kengetallen["onderdeel_2_klein_rijksmonument"]
+        toelichting_2 = ", klein rijksmonument"
     else:
         kengetal_2 = kengetallen["onderdeel_2"]
         toelichting_2 = ""
@@ -197,6 +217,15 @@ def _woz_regels(
     # Beleidsboek 2.11.2 in samenhang met de afrondingsinstructie: totaal wordt
     # afgerond op een kwart punt.
     return afgerond_op_kwart_punt(regels)
+
+
+def _klein_rijksmonument(invoer: Gebruikersinvoer, ruimten: Ruimten) -> bool:
+    if monument_soort(invoer) != "rijksmonument":
+        return False
+    oppervlakte = afronden_op_hele_m2(
+        vertrekken_oppervlakte(ruimten) + overige_ruimten_oppervlakte(ruimten)
+    )
+    return 0 < oppervlakte < KLEIN_RIJKSMONUMENT_MAXIMUM_M2
 
 
 def _woz_waarde_na_bouwcorrectie(invoer: Gebruikersinvoer) -> Decimal:

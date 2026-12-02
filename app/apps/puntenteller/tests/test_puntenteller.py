@@ -361,10 +361,11 @@ class PuntentellerTest(TestCase):
 
         self.assertEqual(self._punten(resultaat, "Buitenruimten"), 3.75)
 
-    def test_bereken_resultaat_trekt_vijf_punten_af_zonder_buitenruimte(self):
+    def test_bereken_resultaat_geeft_nul_punten_zonder_buitenruimte(self):
+        # Per 2027: geen buitenruimte geeft 0 punten in plaats van 5 punten aftrek.
         resultaat = self._bereken_resultaat()
 
-        self.assertEqual(self._punten(resultaat, "Buitenruimten"), -5.0)
+        self.assertEqual(self._punten(resultaat, "Buitenruimten"), 0.0)
 
     def test_bereken_resultaat_geeft_punten_voor_parkeren_rubriek(self):
         resultaat = self._bereken_resultaat(
@@ -680,8 +681,8 @@ class PuntentellerTest(TestCase):
     def test_bereken_resultaat_geeft_minimaal_40_woz_punten_bij_nieuwbouw_2015_2019(
         self,
     ):
-        # Beleidsboek 2.11.5: 120 m² min 5 punten zonder buitenruimte is 115 punten
-        # in de overige rubrieken, dus minimaal 40 WOZ-punten.
+        # Beleidsboek 2.11.5: 120 m² is 120 punten in de overige rubrieken, dus
+        # minimaal 40 WOZ-punten.
         resultaat = self._bereken_resultaat(
             vertrekken=[{"naam": RuimteNaam.WOONKAMER, "ruimte_m2": 120}],
             woz_waarde=200000,
@@ -1083,7 +1084,13 @@ class PuntentellerTest(TestCase):
 
         self.assertEqual(
             resultaat["maximale_huurprijs"],
-            {"bedrag": 733.79, "met_opslagen": 990.62, "prijspeil": "2026-01-01"},
+            {
+                "bedrag": 733.79,
+                "met_opslagen": 990.62,
+                "prijspeil": "2026-01-01",
+                "woz_opslag": 0.0,
+                "punten_zonder_woz_cap": None,
+            },
         )
 
     def test_bereken_resultaat_rekent_huurprijs_door_boven_250_punten(self):
@@ -1106,3 +1113,205 @@ class PuntentellerTest(TestCase):
         resultaat = self._bereken_resultaat().as_dict()
 
         self.assertIsNone(resultaat["maximale_huurprijs"])
+
+    def test_bereken_resultaat_geeft_10_punten_voor_aparte_douche_en_bad(self):
+        # Per 2027: een aparte douche én bad (baddouche) geven samen 10 punten
+        # (was 7).
+        resultaat = self._bereken_resultaat(
+            vertrekken=[
+                {
+                    "naam": RuimteNaam.BADKAMER,
+                    "ruimte_m2": 6,
+                    "baddouche": 1,
+                }
+            ]
+        )
+
+        self.assertEqual(self._punten(resultaat, "Sanitair"), 10.0)
+
+    def test_bereken_resultaat_geeft_punten_voor_wastafel_in_verkeersruimte(self):
+        # Per 2027: een wastafel in een verkeersruimte geeft maximaal 1 punt en
+        # een meerpersoonswastafel maximaal 1,5 punt per ruimte.
+        resultaat = self._bereken_resultaat(
+            verkeersruimten=[
+                {
+                    "naam": RuimteNaam.VERKEERSRUIMTE,
+                    "ruimte_m2": 5,
+                    "wastafel": 2,
+                },
+                {
+                    "naam": RuimteNaam.VERKEERSRUIMTE,
+                    "ruimte_m2": 5,
+                    "meerpersoons_wastafel": 1,
+                },
+            ]
+        )
+
+        self.assertEqual(self._punten(resultaat, "Sanitair"), 2.5)
+        self.assertIn(
+            "Meerpersoons wastafel (afgetopt op 1,5 per ruimte)",
+            self._omschrijvingen(resultaat, "Sanitair"),
+        )
+
+    def test_bereken_resultaat_deelt_wastafel_in_gedeelde_verkeersruimte(self):
+        # Beleidsboek 2.9.7: sanitair in een gedeelde ruimte valt onder rubriek 9.
+        resultaat = self._bereken_resultaat(
+            verkeersruimten=[
+                {
+                    "naam": RuimteNaam.VERKEERSRUIMTE,
+                    "ruimte_m2": 5,
+                    "wastafel": 1,
+                    "aantal_adressen_met_toegang_en_gebruiksrecht": 4,
+                }
+            ]
+        )
+
+        self.assertEqual(self._punten(resultaat, "Sanitair"), 0.0)
+        self.assertEqual(self._punten(resultaat, "Gemeenschappelijke ruimten"), 0.25)
+
+    def test_bereken_resultaat_geeft_punten_voor_wastafel_in_buitenruimte(self):
+        # Per 2027: een wastafel in een buitenruimte geeft maximaal 1 punt. Bij een
+        # gemeenschappelijke buitenruimte gedeeld door het aantal adressen.
+        resultaat = self._bereken_resultaat(
+            buitenruimten=[
+                {
+                    "naam": RuimteNaam.PRIVE_BUITENRUIMTE,
+                    "ruimte_m2": 10,
+                    "wastafel": 1,
+                },
+                {
+                    "naam": RuimteNaam.GEMEENSCHAPPELIJKE_BUITENRUIMTE,
+                    "ruimte_m2": 20,
+                    "wastafel": 1,
+                    "aantal_adressen_met_toegang_en_gebruiksrecht": 2,
+                },
+            ]
+        )
+
+        self.assertEqual(self._punten(resultaat, "Sanitair"), 1.5)
+
+    def test_bereken_resultaat_gebruikt_minimum_woz_waarde_bij_lagere_woz_waarde(
+        self,
+    ):
+        # Per 2027: een WOZ-waarde onder de minimum WOZ-waarde (€ 85.806) telt als
+        # de minimum WOZ-waarde.
+        resultaat = self._bereken_resultaat(
+            vertrekken=[{"naam": RuimteNaam.WOONKAMER, "ruimte_m2": 20}],
+            woz_waarde=50000,
+            woz_peildatum_jaar=2025,
+        )
+
+        self.assertEqual(
+            self._omschrijvingen(resultaat, "WOZ-waarde")[0],
+            "Onderdeel I: minimum WOZ-waarde € 85.806 / 16.954",
+        )
+        self.assertEqual(self._punten(resultaat, "WOZ-waarde"), 21.0)
+
+    def test_bereken_resultaat_gebruikt_kengetal_klein_rijksmonument(self):
+        # Per 2027: een rijksmonument kleiner dan 40 m² deelt de WOZ-waarde per m²
+        # door 233 in plaats van 268.
+        resultaat = self._bereken_resultaat(
+            vertrekken=[{"naam": RuimteNaam.WOONKAMER, "ruimte_m2": 30}],
+            woz_waarde=300000,
+            woz_peildatum_jaar=2025,
+            monument=True,
+            monument_soort="rijksmonument",
+        )
+
+        self.assertEqual(
+            self._omschrijvingen(resultaat, "WOZ-waarde")[1],
+            "Onderdeel II: € 300.000 / (30 m² × 233, klein rijksmonument)",
+        )
+
+    def test_bereken_resultaat_gebruikt_gewoon_kengetal_voor_groot_rijksmonument(
+        self,
+    ):
+        resultaat = self._bereken_resultaat(
+            vertrekken=[{"naam": RuimteNaam.WOONKAMER, "ruimte_m2": 40}],
+            woz_waarde=300000,
+            woz_peildatum_jaar=2025,
+            monument=True,
+            monument_soort="rijksmonument",
+        )
+
+        self.assertEqual(
+            self._omschrijvingen(resultaat, "WOZ-waarde")[1],
+            "Onderdeel II: € 300.000 / (40 m² × 268)",
+        )
+
+    @freeze_time("2027-01-15")
+    def test_bereken_resultaat_geeft_woz_opslag_na_woz_cap(self):
+        # Artikel 8b: na de WOZ-cap volgt een WOZ-opslag: de huurprijs zonder cap
+        # (217 punten, € 1.482,22) min de huurprijs bij 186 punten (€ 1.263,32)
+        # is € 218,90. De punten blijven 186.
+        resultaat = self._bereken_resultaat(
+            vertrekken=[{"naam": RuimteNaam.WOONKAMER, "ruimte_m2": 92}],
+            buitenruimten=[{"naam": RuimteNaam.PRIVE_BUITENRUIMTE, "ruimte_m2": 10}],
+            woz_waarde=1200000,
+            woz_peildatum_jaar=2025,
+        )
+
+        self.assertEqual(resultaat.totaal_punten, 186)
+        self.assertEqual(
+            resultaat.as_dict()["maximale_huurprijs"],
+            {
+                "bedrag": 1263.32,
+                "met_opslagen": 1482.22,
+                "prijspeil": "2027-01-01",
+                "woz_opslag": 218.90,
+                "punten_zonder_woz_cap": 217,
+            },
+        )
+
+    @freeze_time("2027-01-15")
+    def test_bereken_resultaat_combineert_woz_opslag_met_procentuele_opslag(self):
+        # Artikel 8b: de 15% voor een gemeentelijk monument gaat over de huurprijs
+        # bij de punten, de WOZ-opslag komt er daarna bij: € 1.263,32 x 1,15 +
+        # € 218,90.
+        resultaat = self._bereken_resultaat(
+            vertrekken=[{"naam": RuimteNaam.WOONKAMER, "ruimte_m2": 92}],
+            buitenruimten=[{"naam": RuimteNaam.PRIVE_BUITENRUIMTE, "ruimte_m2": 10}],
+            woz_waarde=1200000,
+            woz_peildatum_jaar=2025,
+            monument=True,
+            monument_soort="gemeentelijk_monument",
+        )
+
+        self.assertEqual(resultaat.maximale_huurprijs.woz_opslag, Decimal("218.90"))
+        self.assertEqual(resultaat.maximale_huurprijs.met_opslagen, Decimal("1671.72"))
+
+    @freeze_time("2027-01-15")
+    def test_bereken_resultaat_geeft_geen_woz_opslag_zonder_woz_cap(self):
+        resultaat = self._bereken_resultaat(
+            vertrekken=[{"naam": RuimteNaam.WOONKAMER, "ruimte_m2": 90}],
+            buitenruimten=[{"naam": RuimteNaam.PRIVE_BUITENRUIMTE, "ruimte_m2": 10}],
+            woz_waarde=900000,
+            woz_peildatum_jaar=2025,
+        )
+
+        self.assertEqual(resultaat.maximale_huurprijs.woz_opslag, 0)
+        self.assertIsNone(resultaat.maximale_huurprijs.punten_zonder_woz_cap)
+        self.assertEqual(
+            resultaat.maximale_huurprijs.met_opslagen,
+            resultaat.maximale_huurprijs.bedrag,
+        )
+
+    @freeze_time("2027-01-15")
+    def test_bereken_resultaat_rekent_woz_opslag_vanaf_186_punten(self):
+        # Artikel 8b: de WOZ-opslag is de huurprijs zonder cap min de huurprijs
+        # bij 186 punten, ook als de woning na de cap meer dan 186 punten heeft.
+        # Zonder cap 361 punten: € 1.715,26 + 111 x € 7,06 = € 2.498,92. Opslag
+        # € 2.498,92 - € 1.263,32 = € 1.235,60. Na de cap 307 punten: € 1.715,26
+        # + 57 x € 7,06 = € 2.117,68.
+        resultaat = self._bereken_resultaat(
+            vertrekken=[{"naam": RuimteNaam.WOONKAMER, "ruimte_m2": 200}],
+            buitenruimten=[{"naam": RuimteNaam.PRIVE_BUITENRUIMTE, "ruimte_m2": 10}],
+            woz_waarde=2000000,
+            woz_peildatum_jaar=2025,
+        )
+
+        self.assertEqual(resultaat.totaal_punten, 307)
+        self.assertEqual(resultaat.maximale_huurprijs.punten_zonder_woz_cap, 361)
+        self.assertEqual(resultaat.maximale_huurprijs.bedrag, Decimal("2117.68"))
+        self.assertEqual(resultaat.maximale_huurprijs.woz_opslag, Decimal("1235.60"))
+        self.assertEqual(resultaat.maximale_huurprijs.met_opslagen, Decimal("3353.28"))
