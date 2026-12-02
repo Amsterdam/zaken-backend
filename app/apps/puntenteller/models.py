@@ -50,7 +50,7 @@ class Kengetal(models.Model):
         max_digits=8, decimal_places=2, default=5.00
     )
     badkamer_baddouche_factor = models.DecimalField(
-        max_digits=8, decimal_places=2, default=6.00
+        max_digits=8, decimal_places=2, default=10.00
     )
     badkamer_bubbelfunctie_bad_factor = models.DecimalField(
         max_digits=8, decimal_places=2, default=1.50
@@ -180,9 +180,6 @@ class Kengetal(models.Model):
     )
     buitenruimte_max_punten = models.DecimalField(
         max_digits=8, decimal_places=2, default=15.00
-    )
-    buitenruimte_geen_buitenruimte_aftrek = models.DecimalField(
-        max_digits=8, decimal_places=2, default=5.00
     )
     parkeerruimte_gesloten_garage_bij_complex_factor = models.DecimalField(
         max_digits=8, decimal_places=2, default=9.00

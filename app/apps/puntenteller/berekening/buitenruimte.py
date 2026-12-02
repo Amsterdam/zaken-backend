@@ -23,15 +23,8 @@ def buitenruimte_rubriek(ruimten: Ruimten, kengetal: Kengetal) -> Rubriek:
     # Beleidsboek 2.8.1, 2.8.2 en 2.8.4: prive- en gemeenschappelijke
     # buitenruimten worden met aparte m2-systematiek gewaardeerd.
     if not ruimten.buitenruimten:
-        return Rubriek(
-            "Buitenruimten",
-            [
-                Regel(
-                    "Geen buitenruimte",
-                    -kengetal.buitenruimte_geen_buitenruimte_aftrek,
-                )
-            ],
-        )
+        # Per 2027 geeft geen buitenruimte 0 punten in plaats van 5 punten aftrek.
+        return Rubriek("Buitenruimten", [Regel("Geen buitenruimte", Decimal("0"))])
 
     regels = []
     if any(isinstance(r, PriveBuitenruimte) for r in ruimten.buitenruimten):
