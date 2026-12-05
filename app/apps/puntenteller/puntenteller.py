@@ -106,14 +106,21 @@ class Puntenteller:
         # Beleidsboek 2.11.7: de cap gaat over het totale puntenaantal. Net als de
         # Huurcommissie tellen de zorgwoningtoeslag en de extra punten voor een
         # rijksmonument daarin mee; de cap is de laatste stap.
-        woz.regels += woz_cap_regels(
+        cap_regels = woz_cap_regels(
             woz.punten,
             overige_punten + som(r.punten for r in opslagen),
             invoer,
+            kengetal,
             nieuwbouw_uitzondering,
         )
+        woz.regels += cap_regels
 
         totaal = som(r.punten for r in [*rubrieken, *opslagen])
+        # Per 2027: de WOZ-opslag rekent met het puntenaantal zonder de cap
+        # (inclusief een eventuele minimale waardering van 186 punten).
+        punten_zonder_woz_cap = (
+            totaal - som(r.punten for r in cap_regels) if cap_regels else None
+        )
         afronding = afronding_opslag(totaal, opslagen)
         if afronding:
             opslagen.append(afronding)
@@ -124,5 +131,7 @@ class Puntenteller:
             rubrieken=rubrieken,
             opslagen=opslagen,
             huurprijsopslagen=opslagen_huurprijs,
-            maximale_huurprijs=maximale_huurprijs(totaal, opslagen_huurprijs, kengetal),
+            maximale_huurprijs=maximale_huurprijs(
+                totaal, opslagen_huurprijs, kengetal, punten_zonder_woz_cap
+            ),
         )
