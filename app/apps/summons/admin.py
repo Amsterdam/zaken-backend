@@ -48,5 +48,11 @@ admin.site.register(
     search_fields=(
         "last_name",
         "entity_name",
+        "summon__case__id",
+    ),
+    autocomplete_fields=("summon",),
+    list_select_related=(  # Speedup page by loading fields for Summon.__str__()
+        "summon__case",
+        "summon__type__theme",
     ),
 )
