@@ -22,7 +22,7 @@ dependencies = [
     "django-extensions==4.1",
     "django-filter~=25.1",
     "django-health-check~=3.20",
-    "django-permissions-policy~=4.26",
+    "django-permissions-policy~=4.35",
     "django-privates>=3.1.1,<4.0.0",
     "django-redis~=6.0",
     "djangorestframework~=3.17",

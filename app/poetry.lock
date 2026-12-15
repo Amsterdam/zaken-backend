@@ -963,14 +963,14 @@ redis = ["redis (>=3.0.0)"]
 
 [[package]]
 name = "django-permissions-policy"
-version = "4.34.0"
+version = "4.35.0"
 description = "Set the Permissions-Policy HTTP header on your Django app."
 optional = false
-python-versions = ">=3.10"
+python-versions = ">=3.11"
 groups = ["main"]
 files = [
-    {file = "django_permissions_policy-4.34.0-py3-none-any.whl", hash = "sha256:3022c1a067b80fadf6e79788b4bd379bfb5b16a51e8f43bdbee526a5c08db0eb"},
-    {file = "django_permissions_policy-4.34.0.tar.gz", hash = "sha256:5026d2de614de1e29eb06fbf89e3a89b9fcda50a3e8f918c058f091e5b0dbd1f"},
+    {file = "django_permissions_policy-4.35.0-py3-none-any.whl", hash = "sha256:b2766559754a77966aea186a68d7d4c54ec440670b77ed26480b0c2ae866440e"},
+    {file = "django_permissions_policy-4.35.0.tar.gz", hash = "sha256:f50682cfe8d743b018c6098b1bcae4378915d0a1e21ef3a5e1195dcb9a6937a4"},
 ]
 
 [package.dependencies]
@@ -2969,4 +2969,4 @@ dev = ["pytest", "setuptools"]
 [metadata]
 lock-version = "2.1"
 python-versions = "~=3.13"
-content-hash = "127a6fb4ee9d98a55b5cb105cff5fc76a38a3236ba9eaebf19c062b589a72f62"
+content-hash = "003b84ec8b74774044109b57bb33d6ce5c35bb2b00afcf81a720d9a8f802dbfe"
