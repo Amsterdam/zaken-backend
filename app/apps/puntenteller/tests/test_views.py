@@ -196,6 +196,44 @@ class PuntentellerApiTest(APITestCase):
             Gebruikersinvoer.objects.filter(pk=gebruikersinvoer.pk).exists()
         )
 
+    def test_huidige_huurprijs_met_centen_wordt_bewaard(self):
+        response = self.client.post(
+            self._lijst_url(), {**PAYLOAD, "huidige_huurprijs": "725.5"}, format="json"
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(response.json()["huidige_huurprijs"], "725.50")
+        detail = self.client.get(
+            self._detail_url(Gebruikersinvoer.objects.get(pk=response.json()["id"]))
+        )
+        self.assertEqual(detail.json()["huidige_huurprijs"], "725.50")
+
+    def test_huidige_huurprijs_mag_leeg_blijven(self):
+        response = self.client.post(
+            self._lijst_url(), {**PAYLOAD, "huidige_huurprijs": None}, format="json"
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertIsNone(response.json()["huidige_huurprijs"])
+
+    def test_weggelaten_huidige_huurprijs_blijft_leeg(self):
+        response = self.client.post(self._lijst_url(), PAYLOAD, format="json")
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertIsNone(response.json()["huidige_huurprijs"])
+
+    def test_ongeldige_huidige_huurprijs_geeft_400(self):
+        for huurprijs in ["-1", "725.505", "1000000"]:
+            with self.subTest(huurprijs=huurprijs):
+                response = self.client.post(
+                    self._lijst_url(),
+                    {**PAYLOAD, "huidige_huurprijs": huurprijs},
+                    format="json",
+                )
+
+                self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+                self.assertIn("huidige_huurprijs", response.json())
+
     def test_weergavenaam_van_elke_ruimte_komt_terug(self):
         payload = {
             **PAYLOAD,
