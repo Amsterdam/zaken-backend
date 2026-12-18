@@ -351,8 +351,8 @@
     <bpmn:sequenceFlow id="Flow_0hnj8op" sourceRef="gateway_merge_1fmcb00" targetRef="service_status_inplannen_huisbezoek_hercontrole" />
     <bpmn:sequenceFlow id="Flow_1tx62ja" sourceRef="service_status_inplannen_huisbezoek_hercontrole" targetRef="Gateway_0hry4oj" />
     <bpmn:sequenceFlow id="Flow_1921ocy" sourceRef="start_xbisnr1" targetRef="gateway_merge_1fmcb00" />
-    <bpmn:sequenceFlow id="Flow_0d42hdr" name="thema = Goed verhuurdersschap" sourceRef="Gateway_0hry4oj" targetRef="task_bureauonderzoek">
-      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">get_data("theme") == "theme_goed_verhuurderschap"</bpmn:conditionExpression>
+    <bpmn:sequenceFlow id="Flow_0d42hdr" name="thema = Goed verhuurdersschap EN direct_inplannen != ja" sourceRef="Gateway_0hry4oj" targetRef="task_bureauonderzoek">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">get_data("theme") == "theme_goed_verhuurderschap" and get_data("direct_inplannen") != "ja"</bpmn:conditionExpression>
     </bpmn:sequenceFlow>
     <bpmn:sequenceFlow id="Flow_1ctvhna" sourceRef="Gateway_1o13ara" targetRef="Gateway_0o5aco6" />
     <bpmn:sequenceFlow id="Flow_04fhczp" name="Bureauonderzoek toereikend = YES" sourceRef="Gateway_1o13ara" targetRef="Gateway_099wj90">
