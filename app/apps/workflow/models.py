@@ -33,11 +33,14 @@ from .jump_to import (
     JUMP_TO_KEY,
     JUMPED_TO_SUBWORKFLOW_KEY,
     get_jump_to_routing_data,
+    get_jump_to_subworkflow_data,
+    is_auto_schedule_target,
     is_jump_to_target,
 )
 from .tasks import (
     redis_lock,
     release_lock,
+    task_auto_schedule,
     task_complete_user_task_and_create_new_user_tasks,
     task_complete_worflow,
     task_script_wait,
@@ -577,6 +580,8 @@ class CaseWorkflow(models.Model):
             if jumped:
                 # This subworkflow was started by a director via jump_to
                 self._create_jump_event()
+                if is_auto_schedule_target(self.workflow_type):
+                    transaction.on_commit(lambda: task_auto_schedule.delay(self.id))
 
     def accept_message(self, message_name, extra_data):
         """
@@ -1052,7 +1057,10 @@ class CaseWorkflow(models.Model):
             subworkflow,
             test=False,
             data=initial_data,
-            subworkflow_extra_data={JUMPED_TO_SUBWORKFLOW_KEY: True},
+            subworkflow_extra_data={
+                **get_jump_to_subworkflow_data(subworkflow),
+                JUMPED_TO_SUBWORKFLOW_KEY: True,
+            },
         )
         if not result.get("success"):
             logger.error(
