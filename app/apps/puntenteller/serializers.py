@@ -183,6 +183,8 @@ class ZolderRuimteSerializer(BasisOverigeRuimteSerializer):
 
 class VerkeersRuimteSerializer(BasisRuimteSerializer):
     naam = serializers.ChoiceField(choices=_ruimte_keuzes(RuimteNaam.VERKEERSRUIMTE))
+    wastafel = serializers.IntegerField(required=False, default=0)
+    meerpersoons_wastafel = serializers.IntegerField(required=False, default=0)
 
 
 class BuitenruimteSerializer(serializers.Serializer):
@@ -197,6 +199,8 @@ class BuitenruimteSerializer(serializers.Serializer):
     aantal_adressen_met_toegang_en_gebruiksrecht = serializers.IntegerField(
         required=False, default=1, min_value=1
     )
+    wastafel = serializers.IntegerField(required=False, default=0)
+    meerpersoons_wastafel = serializers.IntegerField(required=False, default=0)
 
     def validate(self, attrs):
         if attrs["naam"] == RuimteNaam.PRIVE_BUITENRUIMTE:
@@ -539,10 +543,24 @@ class MaximaleHuurprijsSerializer(serializers.Serializer):
         help_text="Maximale kale huur per maand bij het puntentotaal."
     )
     met_opslagen = serializers.FloatField(
-        help_text="Maximale kale huur per maand inclusief de huurprijsopslagen."
+        help_text=(
+            "Maximale kale huur per maand inclusief de huurprijsopslagen en de "
+            "WOZ-opslag."
+        )
     )
     prijspeil = serializers.DateField(
         help_text="Ingangsdatum van de gebruikte huurprijstabel."
+    )
+    woz_opslag = serializers.FloatField(
+        help_text=(
+            "Opslag in euro's na de WOZ-cap (artikel 8b): de huurprijs bij het "
+            "puntenaantal zonder cap min de huurprijs bij 186 punten. 0 als de cap "
+            "niet afgetopt heeft."
+        )
+    )
+    punten_zonder_woz_cap = serializers.IntegerField(
+        allow_null=True,
+        help_text="Puntenaantal zonder WOZ-cap. Leeg als er geen WOZ-opslag is.",
     )
 
 

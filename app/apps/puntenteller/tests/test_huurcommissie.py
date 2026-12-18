@@ -108,7 +108,10 @@ class HuurcommissieTest(TestCase):
 
     def test_rijksmonument_met_afgetopte_woz(self):
         # Huurcommissie: 210 punten. De 50 rijksmonumentpunten tellen mee in de
-        # WOZ-cap: (90,75 + 50) x 33/67 = 69,33, wordt 69 WOZ-punten.
+        # WOZ-cap.
+        # Afwijking: per 2027 geeft een aparte douche én bad 10 punten in plaats
+        # van 7 (rekenmodule 2026), dus sanitair 17,5. WOZ-cap: (93,75 + 50) x
+        # 33/67 = 70,80, wordt 70 WOZ-punten. Totaal 213,75, afgerond 214.
         resultaat = self._bereken_resultaat(
             **RIJKSMONUMENT_VOOR_WBH,
             is_eengezinswoning=True,
@@ -126,33 +129,34 @@ class HuurcommissieTest(TestCase):
         self.assertEqual(self._punten(resultaat, "Verwarming en verkoeling"), 8)
         self.assertEqual(self._punten(resultaat, "Energieprestatie"), 0)
         self.assertEqual(self._punten(resultaat, "Keuken"), 8)
-        self.assertEqual(self._punten(resultaat, "Sanitair"), Decimal("14.5"))
+        self.assertEqual(self._punten(resultaat, "Sanitair"), Decimal("17.5"))
         self.assertEqual(self._punten(resultaat, "Buitenruimten"), 15)
-        self.assertEqual(self._punten(resultaat, "WOZ-waarde"), 69)
+        self.assertEqual(self._punten(resultaat, "WOZ-waarde"), 70)
         self.assertEqual(self._punten(resultaat, "Rijksmonument"), 50)
-        self.assertEqual(resultaat.totaal_punten, 210)
+        self.assertEqual(resultaat.totaal_punten, 214)
 
     def test_zorgwoning_rijksmonument(self):
         # Huurcommissie: 285 punten, met sanitair 31,75 en zorgwoning 60,90.
         # Afwijking: de Huurcommissie telt de douche-afscheiding in de badkamer
-        # zonder wastafel mee (1,25). Wij volgen beleidsboek 2.6.2, dus sanitair
-        # 30,5, zorgwoning 35% van 172,75 = 60,46, wordt 60,5, en totaal 284.
+        # zonder wastafel mee (1,25). Wij volgen beleidsboek 2.6.2. Per 2027 geeft
+        # een aparte douche én bad 10 punten in plaats van 7, dus sanitair 33,5,
+        # zorgwoning 35% van 175,75 = 61,51, wordt 61,5, en totaal 288.
         resultaat = self._zorgwoning_met_zolder()
 
         self.assertEqual(
             self._punten(resultaat, "Oppervlakte overige ruimten"), Decimal("9.25")
         )
         self.assertEqual(self._punten(resultaat, "Energieprestatie"), 22)
-        self.assertEqual(self._punten(resultaat, "Sanitair"), Decimal("30.5"))
+        self.assertEqual(self._punten(resultaat, "Sanitair"), Decimal("33.5"))
         self.assertEqual(self._punten(resultaat, "Gemeenschappelijke ruimten"), 0)
         self.assertEqual(self._punten(resultaat, "WOZ-waarde"), 38)
-        self.assertEqual(self._punten(resultaat, "Zorgwoning"), Decimal("60.5"))
-        self.assertEqual(resultaat.totaal_punten, 284)
+        self.assertEqual(self._punten(resultaat, "Zorgwoning"), Decimal("61.5"))
+        self.assertEqual(resultaat.totaal_punten, 288)
 
     def test_zorgwoning_rijksmonument_met_gedeelde_garages(self):
         # Huurcommissie: 293 punten, met parkeren 9, WOZ 34,75 (73 m²) en
-        # zorgwoning 62,91. Zelfde afwijking in sanitair als hierboven, dus bij
-        # ons zorgwoning 35% van 178,5 = 62,48, wordt 62,5, en totaal 291.
+        # zorgwoning 62,91. Zelfde afwijkingen in sanitair als hierboven, dus bij
+        # ons zorgwoning 35% van 181,5 = 63,53, wordt 63,5, en totaal 295.
         resultaat = self._zorgwoning_met_zolder(
             parkeerruimten=[
                 {
@@ -165,15 +169,16 @@ class HuurcommissieTest(TestCase):
 
         self.assertEqual(self._punten(resultaat, "Parkeren"), 9)
         self.assertEqual(self._punten(resultaat, "WOZ-waarde"), Decimal("34.75"))
-        self.assertEqual(self._punten(resultaat, "Zorgwoning"), Decimal("62.5"))
-        self.assertEqual(resultaat.totaal_punten, 291)
+        self.assertEqual(self._punten(resultaat, "Zorgwoning"), Decimal("63.5"))
+        self.assertEqual(resultaat.totaal_punten, 295)
 
     def test_zorgwoning_met_afgetopte_woz(self):
-        # Huurcommissie: zorgtoeslag over de WOZ vóór de cap, 35% x (48 + 422,25)
-        # = 164,59, wordt 164,5. De cap komt als laatste en telt de toeslag mee:
-        # 33/67 x (48 + 164,5) = 104,66, wordt 104. Totaal 316,5.
-        # Afwijking: de Huurcommissie rondt 316,5 af op 316, wij volgen
-        # beleidsboek 2.1.5 (vanaf 0,5 naar boven) en komen op 317.
+        # Huurcommissie: zorgtoeslag over de WOZ vóór de cap. De cap komt als
+        # laatste en telt de toeslag mee.
+        # Afwijking: de rekenmodule van de Huurcommissie (2026) trekt 5 punten af
+        # zonder buitenruimte; per 2027 is dat 0 punten. Daarmee: 35% x
+        # (53 + 422,25) = 166,34, wordt 166,25. Cap: 33/67 x (53 + 166,25) =
+        # 107,99, wordt 107. Totaal 326,25, afgerond 326.
         resultaat = self._bereken_resultaat(
             zorgwoning=True,
             is_eengezinswoning=True,
@@ -197,9 +202,9 @@ class HuurcommissieTest(TestCase):
         )
 
         self.assertEqual(self._punten(resultaat, "Keuken"), 14)
-        self.assertEqual(self._punten(resultaat, "Zorgwoning"), Decimal("164.5"))
-        self.assertEqual(self._punten(resultaat, "WOZ-waarde"), 104)
-        self.assertEqual(resultaat.totaal_punten, 317)
+        self.assertEqual(self._punten(resultaat, "Zorgwoning"), Decimal("166.25"))
+        self.assertEqual(self._punten(resultaat, "WOZ-waarde"), 107)
+        self.assertEqual(resultaat.totaal_punten, 326)
 
     def test_woonvoorzieningen_handicap(self):
         # Huurcommissie: 3 punten voor € 1.234 (1.234 / 332 = 3,72).
