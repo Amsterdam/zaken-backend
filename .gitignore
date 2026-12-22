@@ -21,3 +21,5 @@ docker-compose.override.yml
 # Data folders for local development (e.g. imports/SpiffWorkflow data diffs)
 /data/*
 /app/data/*
+
+*:Zone.Identifier
