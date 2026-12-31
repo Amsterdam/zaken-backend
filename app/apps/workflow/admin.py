@@ -35,6 +35,17 @@ def remove_workflows_for_closed_cases(modeladmin, request, queryset):
     ).delete()
 
 
+@admin.action(description="Vastgelopen director hervatten")
+def resume_stuck_directors(modeladmin, request, queryset):
+    for workflow in queryset.select_related("case"):
+        resumed, message = workflow.resume_stuck_director()
+        modeladmin.message_user(
+            request,
+            f"Workflow {workflow.id} (zaak {workflow.case_id}): {message}",
+            messages.SUCCESS if resumed else messages.WARNING,
+        )
+
+
 @admin.action(description="Migrate to latest")
 def migrate_worflows_to_latest(modeladmin, request, queryset):
     results = []
@@ -129,6 +140,7 @@ class CaseWorkflowAdmin(admin.ModelAdmin):
         force_update_workflows,
         remove_workflows_for_closed_cases,
         complete_sub_workflow,
+        resume_stuck_directors,
     )
 
     def issues(self, obj):
