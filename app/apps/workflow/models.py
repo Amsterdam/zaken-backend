@@ -62,6 +62,11 @@ from .utils import (
 
 logger = logging.getLogger(__name__)
 
+MESSAGE_WAIT_FOR_SUMMONS = "message_wait_for_summons"
+RESUME_AFTER_PREFIX = "resume_after_"
+# Prevents resuming twice while the Celery task of the first attempt is still running
+RESUME_DIRECTOR_TIMEOUT = 60
+
 
 class CaseWorkflow(models.Model):
     WORKFLOW_TYPE_MAIN = "main_workflow"
@@ -481,7 +486,8 @@ class CaseWorkflow(models.Model):
         workflows_completed = [
             a
             for a in all_workflows.values_list("data", flat=True)
-            if a.get(message) == "done"
+            # The migration to SpiffWorkflow 3 wrapped existing flags: {"value": "done"}
+            if self._get_data_value(a or {}, message) == "done"
         ]
 
         main_workflow = all_workflows.filter(main_workflow=True).first()
@@ -533,6 +539,117 @@ class CaseWorkflow(models.Model):
 
             return extra_data
         return False
+
+    def _get_director_waiting_task(self):
+        """
+        The task a director is waiting for: message_wait_for_summons or resume_after_*.
+        Waiting tasks in a branch that never started are ignored, these can be left
+        behind in the state of migrated workflows.
+        """
+        wf = self.get_or_restore_workflow_state()
+        if not wf:
+            return None
+        for task in wf.get_tasks(state=TaskState.WAITING):
+            name = getattr(
+                getattr(task.task_spec, "event_definition", None), "name", None
+            )
+            if (
+                name
+                and (
+                    name == MESSAGE_WAIT_FOR_SUMMONS
+                    or name.startswith(RESUME_AFTER_PREFIX)
+                )
+                and task.parent
+                and task.parent.has_state(TaskState.COMPLETED)
+            ):
+                return task
+        return None
+
+    def resume_stuck_director(self):
+        """
+        Resume a director that waits for something that will never happen:
+        - message_wait_for_summons: check again if all directors are done
+        - resume_after_<subworkflow>: start the subworkflow if it was never created
+        Never deletes or resets anything. Returns (resumed, message for the user).
+        """
+        if self.workflow_type != self.WORKFLOW_TYPE_DIRECTOR:
+            return False, "Dit is geen director."
+        if self.completed or not self.case or self.case.end_date:
+            return False, "De director of de zaak is al afgerond."
+        if self.child_workflows.filter(completed=False).exists():
+            return False, "Er loopt nog een subworkflow."
+
+        task = self._get_director_waiting_task()
+        if not task:
+            return False, "De director wacht niet op een bericht of subworkflow."
+
+        if task.task_spec.event_definition.name == MESSAGE_WAIT_FOR_SUMMONS:
+            return self._resend_wait_for_summons()
+        return self._start_missing_subworkflow(task)
+
+    def _claim_resume(self):
+        return cache.add(
+            f"resume-director-{self.id}", "claimed", timeout=RESUME_DIRECTOR_TIMEOUT
+        )
+
+    def _resend_wait_for_summons(self):
+        directors = CaseWorkflow.objects.filter(
+            case=self.case, workflow_type=self.WORKFLOW_TYPE_DIRECTOR
+        )
+        main_workflow = directors.filter(main_workflow=True).first()
+        if not main_workflow:
+            return False, "De zaak heeft geen hoofd-director."
+
+        # The message goes to the main director, so that one has to be waiting for it
+        main_task = main_workflow._get_director_waiting_task()
+        if (
+            not main_task
+            or main_task.task_spec.event_definition.name != MESSAGE_WAIT_FOR_SUMMONS
+        ):
+            return False, "De hoofd-director wacht niet op dit bericht."
+
+        busy = [
+            str(director.id)
+            for director in directors.exclude(id=self.id)
+            if self._get_data_value(director.data or {}, MESSAGE_WAIT_FOR_SUMMONS)
+            != "done"
+        ]
+        # Claim on the main director: resuming two directors of a case is one resume
+        if not busy and not main_workflow._claim_resume():
+            return False, "De director wordt al hervat."
+
+        task_wait_for_workflows_and_send_message.delay(
+            self.id, MESSAGE_WAIT_FOR_SUMMONS
+        )
+        if busy:
+            return False, f"Er wordt nog gewacht op director {', '.join(busy)}."
+        return True, "Het bericht is opnieuw verstuurd."
+
+    def _start_missing_subworkflow(self, task):
+        subworkflow = task.task_spec.event_definition.name.removeprefix(
+            RESUME_AFTER_PREFIX
+        )
+        if subworkflow not in self.SUBWORKFLOWS:
+            return False, f"Onbekende subworkflow '{subworkflow}'."
+
+        # An earlier round can have a subworkflow of the same type. The margin is for a
+        # worker that creates the subworkflow before the script task is completed.
+        started_at = datetime.datetime.fromtimestamp(
+            task.parent.last_state_change, tz=datetime.timezone.utc
+        ) - datetime.timedelta(minutes=1)
+        if self.child_workflows.filter(
+            models.Q(created__gte=started_at) | models.Q(date_modified__gte=started_at),
+            workflow_type=subworkflow,
+        ).exists():
+            return (
+                False,
+                f"Subworkflow '{subworkflow}' bestaat al. Controleer deze handmatig.",
+            )
+
+        if not self._claim_resume():
+            return False, "De director wordt al hervat."
+        task_start_subworkflow.delay(subworkflow, self.id)
+        return True, f"Subworkflow '{subworkflow}' wordt gestart."
 
     def start(self, data={}):
         wf = self.get_or_restore_workflow_state()
