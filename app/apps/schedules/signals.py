@@ -46,4 +46,8 @@ def complete_task_create_schedule(sender, instance, created, **kwargs):
         and getattr(instance, "case_user_task_id", None)
         and instance.case_user_task_id != "-1"
     ):
-        CaseWorkflow.complete_user_task(instance.case_user_task_id, {}, wait=True)
+        CaseWorkflow.complete_user_task(
+            instance.case_user_task_id,
+            {},
+            wait=getattr(instance, "wait_for_task_completion", True),
+        )

@@ -281,3 +281,69 @@ def task_complete_user_task_and_create_new_user_tasks(self, task_id, data={}):
     raise Exception(
         f"task_complete_user_task_and_create_new_user_tasks: complete task with name '{task.task_name}' for workflow with id '{task.workflow.id}', is busy"
     )
+
+
+@shared_task(bind=True, base=BaseTaskWithRetry, priority=TASK_PRIORITY_HIGH)
+def task_auto_schedule(self, workflow_id):
+    """
+    Plan the visit of a subworkflow started via jump_to with the default schedule
+    options of the theme, see AUTO_SCHEDULE_DEFAULTS in jump_to.py. Creating the
+    schedule completes the open 'Inplannen huisbezoek' task.
+    """
+    from apps.schedules.models import (
+        Action,
+        DaySegment,
+        Priority,
+        Schedule,
+        WeekSegment,
+    )
+    from apps.workflow.jump_to import (
+        AUTO_SCHEDULE_DEFAULTS,
+        AUTO_SCHEDULE_DESCRIPTION,
+        AUTO_SCHEDULE_TASK_NAME,
+    )
+    from apps.workflow.models import CaseUserTask, CaseWorkflow
+
+    workflow = CaseWorkflow.objects.get(id=workflow_id)
+    case = workflow.case
+    task = CaseUserTask.objects.filter(
+        workflow=workflow, task_name=AUTO_SCHEDULE_TASK_NAME, completed=False
+    ).first()
+    if not task:
+        # E.g. an authorization is needed first
+        logger.info(
+            f"task_auto_schedule: no open '{AUTO_SCHEDULE_TASK_NAME}' for workflow '{workflow_id}', case '{case.id}'"
+        )
+        return f"task_auto_schedule: workflow id '{workflow_id}', nothing to schedule"
+
+    if case.schedules.filter(case_user_task_id=str(task.id)).exists():
+        return f"task_auto_schedule: workflow id '{workflow_id}', already scheduled"
+
+    options = {}
+    for field, model in (
+        ("action", Action),
+        ("week_segment", WeekSegment),
+        ("day_segment", DaySegment),
+        ("priority", Priority),
+    ):
+        options[field] = model.objects.filter(
+            theme=case.theme, name=AUTO_SCHEDULE_DEFAULTS[field]
+        ).first()
+        if not options[field]:
+            logger.warning(
+                f"task_auto_schedule: no {field} '{AUTO_SCHEDULE_DEFAULTS[field]}' for theme '{case.theme}', case '{case.id}'"
+            )
+            return f"task_auto_schedule: workflow id '{workflow_id}', missing {field}"
+
+    schedule = Schedule(
+        case=case,
+        case_user_task_id=str(task.id),
+        description=AUTO_SCHEDULE_DESCRIPTION,
+        author=case.author,
+        **options,
+    )
+    # Never wait for a Celery result inside a Celery task
+    schedule.wait_for_task_completion = False
+    schedule.save()
+
+    return f"task_auto_schedule: schedule '{schedule.id}' created for workflow id '{workflow_id}'"
