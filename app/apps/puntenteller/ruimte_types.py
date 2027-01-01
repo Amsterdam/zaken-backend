@@ -90,7 +90,9 @@ class ToiletRuimte(OverigeRuimte):
 
 @dataclass(frozen=True)
 class VerkeersRuimte(BasisRuimte):
-    pass
+    # Per 2027 telt een wastafel in een verkeersruimte mee (rubriek 6).
+    wastafel: int = 0
+    meerpersoons_wastafel: int = 0
 
 
 @dataclass(frozen=True)
@@ -104,6 +106,9 @@ class Buitenruimte:
     naam: str
     ruimte_m2: Decimal
     weergavenaam: str | None = None
+    # Per 2027 telt een wastafel in een buitenruimte mee (rubriek 6).
+    wastafel: int = 0
+    meerpersoons_wastafel: int = 0
 
     def as_dict(self) -> dict:
         data = asdict(self)

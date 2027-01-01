@@ -45,11 +45,8 @@ def gemeenschappelijke_ruimten_rubriek(
     for ruimte in gedeelde_ruimten:
         ruimte_regels = verwarming_regels_per_ruimte(ruimte, kengetal)
         if not isinstance(ruimte, VerkeersRuimte):
-            ruimte_regels = [
-                *oppervlakte_regels(ruimte, kengetal),
-                *ruimte_regels,
-                *sanitair_regels(ruimte, kengetal),
-            ]
+            ruimte_regels = [*oppervlakte_regels(ruimte, kengetal), *ruimte_regels]
+        ruimte_regels += sanitair_regels(ruimte, kengetal)
         if isinstance(ruimte, KeukenRuimte):
             ruimte_regels += keuken_regels(ruimte, kengetal)
         regels += gedeeld_door_adressen(ruimte_regels, ruimte)

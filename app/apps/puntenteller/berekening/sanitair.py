@@ -3,6 +3,8 @@ from decimal import Decimal
 from apps.puntenteller.berekening.helpers import (
     begrensd,
     eigen_ruimte,
+    gedeeld_door_adressen,
+    nl,
     regel,
     som,
     voorziening_regels,
@@ -11,12 +13,16 @@ from apps.puntenteller.models import Kengetal
 from apps.puntenteller.resultaat import Regel, Rubriek
 from apps.puntenteller.ruimte_types import (
     BadkamerRuimte,
+    Buitenruimte,
+    GemeenschappelijkeBuitenruimte,
     OverigeRuimte,
     Ruimten,
     ToiletRuimte,
+    VerkeersRuimte,
     VertrekRuimte,
 )
 
+# "baddouche" is een aparte douche én bad: per 2027 samen 10 punten (was 7).
 BAD_DOUCHE = ("douche", "bad", "baddouche")
 BADKAMER_TOILETTEN = ("toilet_hangend", "toilet_normaal")
 BADKAMER_WASTAFELS = ("wastafel", "meerpersoons_wastafel")
@@ -33,25 +39,39 @@ BADKAMER_EXTRA_VOORZIENINGEN = (
 
 def sanitair_rubriek(ruimten: Ruimten, kengetal: Kengetal) -> Rubriek:
     # Beleidsboek 2.6: rubriek 6 sanitair, gewaardeerd per ruimte. Sanitair in
-    # gedeelde ruimten valt onder rubriek 9.
-    return Rubriek(
-        "Sanitair",
-        [
-            r
-            for ruimte in [*ruimten.vertrekken, *ruimten.overige_ruimten]
-            if eigen_ruimte(ruimte)
-            for r in sanitair_regels(ruimte, kengetal)
-        ],
-    )
+    # gedeelde binnenruimten valt onder rubriek 9.
+    regels = [
+        r
+        for ruimte in [
+            *ruimten.vertrekken,
+            *ruimten.overige_ruimten,
+            *ruimten.verkeersruimten,
+        ]
+        if eigen_ruimte(ruimte)
+        for r in sanitair_regels(ruimte, kengetal)
+    ]
+    # Per 2027: een wastafel in een buitenruimte telt mee. Een gemeenschappelijke
+    # buitenruimte wordt gedeeld door het aantal adressen, net als de m².
+    for buitenruimte in ruimten.buitenruimten:
+        buitenruimte_regels = _wastafel_regels(buitenruimte, kengetal)
+        if isinstance(buitenruimte, GemeenschappelijkeBuitenruimte):
+            buitenruimte_regels = gedeeld_door_adressen(
+                buitenruimte_regels, buitenruimte
+            )
+        regels += buitenruimte_regels
+    return Rubriek("Sanitair", regels)
 
 
 def sanitair_regels(
-    ruimte: VertrekRuimte | OverigeRuimte, kengetal: Kengetal
+    ruimte: VertrekRuimte | OverigeRuimte | VerkeersRuimte, kengetal: Kengetal
 ) -> list[Regel]:
     if isinstance(ruimte, BadkamerRuimte):
         return _badkamer_regels(ruimte, kengetal)
     if isinstance(ruimte, ToiletRuimte):
         return _toiletruimte_regels(ruimte, kengetal)
+    if isinstance(ruimte, VerkeersRuimte):
+        # Per 2027: een wastafel in een verkeersruimte (hal, overloop) telt mee.
+        return _wastafel_regels(ruimte, kengetal)
     # Beleidsboek 2.6.1: wastafel, meerpersoonswastafel, douche, bad en
     # bad/douche kunnen ook in andere vertrekken en overige ruimten voorkomen.
     return _sanitair_regels(ruimte, kengetal)
@@ -134,26 +154,36 @@ def _badkamer_extra_regels(badkamer: BadkamerRuimte, kengetal: Kengetal) -> list
 def _sanitair_regels(
     ruimte: VertrekRuimte | OverigeRuimte, kengetal: Kengetal
 ) -> list[Regel]:
-    regels = voorziening_regels(ruimte, BAD_DOUCHE, kengetal, "badkamer")
+    return [
+        *voorziening_regels(ruimte, BAD_DOUCHE, kengetal, "badkamer"),
+        *_wastafel_regels(ruimte, kengetal),
+    ]
+
+
+def _wastafel_regels(
+    ruimte: OverigeRuimte | VertrekRuimte | VerkeersRuimte | Buitenruimte,
+    kengetal: Kengetal,
+) -> list[Regel]:
+    # Beleidsboek 2.6.1: een wastafel buiten de badkamer krijgt maximaal 1 punt
+    # per ruimte, een meerpersoonswastafel maximaal 1,5 punt per ruimte.
+    regels = []
     if ruimte.wastafel > 0:
-        # Beleidsboek 2.6.1: wastafel in een vertrek of overige ruimte krijgt
-        # maximaal 1 punt per ruimte.
+        maximum = Decimal(kengetal.sanitair_wastafel_niet_badkamer_max_punten)
         regels.append(
             Regel(
-                "Wastafel (afgetopt op 1 per ruimte)",
-                Decimal(kengetal.sanitair_wastafel_niet_badkamer_max_punten),
+                f"Wastafel (afgetopt op {nl(maximum)} per ruimte)",
+                maximum,
                 ruimte=ruimte.naam,
             )
         )
     if ruimte.meerpersoons_wastafel > 0:
-        # Beleidsboek 2.6.1: meerpersoonswastafel in een vertrek of overige
-        # ruimte krijgt maximaal 1,5 punt per ruimte.
+        maximum = Decimal(
+            kengetal.sanitair_meerpersoons_wastafel_niet_badkamer_max_punten
+        )
         regels.append(
             Regel(
-                "Meerpersoons wastafel (afgetopt op 1 per ruimte)",
-                Decimal(
-                    kengetal.sanitair_meerpersoons_wastafel_niet_badkamer_max_punten
-                ),
+                f"Meerpersoons wastafel (afgetopt op {nl(maximum)} per ruimte)",
+                maximum,
                 ruimte=ruimte.naam,
             )
         )

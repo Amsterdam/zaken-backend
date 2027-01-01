@@ -63,16 +63,24 @@ class Huurprijsopslag:
 
 @dataclass
 class MaximaleHuurprijs:
-    # Kale huur per maand, zonder en met de huurprijsopslagen.
+    # Kale huur per maand, zonder en met de huurprijsopslagen (inclusief de
+    # WOZ-opslag).
     bedrag: Decimal
     met_opslagen: Decimal
     prijspeil: date
+    # Artikel 8b (per 2027): opslag in euro's als de WOZ-cap punten heeft
+    # afgetopt, vanaf de huurprijs bij 186 punten.
+    woz_opslag: Decimal = Decimal("0")
+    # Het puntenaantal zonder WOZ-cap, alleen als er een WOZ-opslag is.
+    punten_zonder_woz_cap: int | None = None
 
     def as_dict(self) -> dict:
         return {
             "bedrag": float(self.bedrag),
             "met_opslagen": float(self.met_opslagen),
             "prijspeil": self.prijspeil.isoformat(),
+            "woz_opslag": float(self.woz_opslag),
+            "punten_zonder_woz_cap": self.punten_zonder_woz_cap,
         }
 
 
