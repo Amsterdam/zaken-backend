@@ -6,7 +6,7 @@ class Migration(migrations.Migration):
     # van 5 punten aftrek.
 
     dependencies = [
-        ("puntenteller", "0007_gebruikersinvoer_author_created_updated"),
+        ("puntenteller", "0008_huidige_huurprijs_decimaal"),
     ]
 
     operations = [

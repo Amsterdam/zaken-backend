@@ -5,7 +5,7 @@ class Migration(migrations.Migration):
     # Per 1 januari 2027 geven een aparte douche én bad samen 10 punten (was 7).
 
     dependencies = [
-        ("puntenteller", "0008_remove_kengetal_buitenruimte_geen_buitenruimte_aftrek"),
+        ("puntenteller", "0009_remove_kengetal_buitenruimte_geen_buitenruimte_aftrek"),
     ]
 
     operations = [
