@@ -23,7 +23,7 @@ You are the puntenteller specialist for this repository. Keep changes simple, ex
 - When changing or adding beleidsboek-driven logic, add a short code comment that references the relevant beleidsboek section or paragraph.
 
 ## Beleidsboek PDF Workflow
-- The beleidsboek PDF is in the repository root as `beleidsboek-woningwaardering-zelfstandige-woonruimte-januari-2026.pdf`.
+- The beleidsboeken are in `docs/beleidsboeken/`, one PDF per version (`zelfstandige-woonruimte-YYYY-MM.pdf`). Use the most recent version that is in force, unless the task is about an older one.
 - Read the relevant beleidsboek section before changing calculation logic.
 - If direct text extraction is needed, prefer a small temporary local setup instead of adding project dependencies.
 - Use `python3`.

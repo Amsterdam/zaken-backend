@@ -1240,6 +1240,54 @@ class PuntentellerTest(TestCase):
         )
 
     @freeze_time("2027-01-15")
+    def test_bereken_resultaat_gebruikt_woz_kengetallen_van_peiljaar_2026(self):
+        # Beleidsboek januari 2027, 2.11.2, 2.11.6 en 2.11.7: kengetallen voor
+        # waardepeildatum 1 januari 2026.
+        gevallen = [
+            ({}, "286"),
+            ({"woz_kleine_nieuwbouwwoning": True}, "122, kleine nieuwbouwwoning"),
+            (
+                {"monument": True, "monument_soort": "rijksmonument"},
+                "249, klein rijksmonument",
+            ),
+        ]
+        for invoer, onderdeel_2 in gevallen:
+            with self.subTest(onderdeel_2=onderdeel_2):
+                resultaat = self._bereken_resultaat(
+                    vertrekken=[{"naam": RuimteNaam.WOONKAMER, "ruimte_m2": 30}],
+                    woz_waarde=300000,
+                    woz_peildatum_jaar=2026,
+                    **invoer,
+                )
+
+                self.assertEqual(
+                    self._omschrijvingen(resultaat, "WOZ-waarde")[:2],
+                    [
+                        "Onderdeel I: € 300.000 / 18.057",
+                        f"Onderdeel II: € 300.000 / (30 m² × {onderdeel_2})",
+                    ],
+                )
+
+    @freeze_time("2027-01-15")
+    def test_bereken_resultaat_gebruikt_minimum_woz_waarde_van_2027(self):
+        # Beleidsboek januari 2027, 2.11.1: zonder WOZ-waarde, of met een lagere
+        # WOZ-waarde, geldt € 91.384. 91.384 / 18.057 + 91.384 / (20 x 286) =
+        # 5,06 + 15,98 = 21,04, wordt 21.
+        for woz_waarde in (0, 50000):
+            with self.subTest(woz_waarde=woz_waarde):
+                resultaat = self._bereken_resultaat(
+                    vertrekken=[{"naam": RuimteNaam.WOONKAMER, "ruimte_m2": 20}],
+                    woz_waarde=woz_waarde,
+                    woz_peildatum_jaar=2026,
+                )
+
+                self.assertEqual(
+                    self._omschrijvingen(resultaat, "WOZ-waarde")[0],
+                    "Onderdeel I: minimum WOZ-waarde € 91.384 / 18.057",
+                )
+                self.assertEqual(self._punten(resultaat, "WOZ-waarde"), 21.0)
+
+    @freeze_time("2027-01-15")
     def test_bereken_resultaat_geeft_woz_opslag_na_woz_cap(self):
         # Artikel 8b: na de WOZ-cap volgt een WOZ-opslag: de huurprijs zonder cap
         # (217 punten, € 1.482,22) min de huurprijs bij 186 punten (€ 1.263,32)

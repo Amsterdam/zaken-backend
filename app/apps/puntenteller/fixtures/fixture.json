@@ -138,6 +138,7 @@
       "energieprestatie_epv_eengezinswoning_punten": 32,
       "energieprestatie_epv_meergezinswoning_punten": 28,
       "woz_kengetallen_per_peiljaar": {
+        "2026": {"onderdeel_1": "18057", "onderdeel_2": "286", "onderdeel_2_kleine_nieuwbouwwoning": "122", "onderdeel_2_klein_rijksmonument": "249"},
         "2025": {"onderdeel_1": "16954", "onderdeel_2": "268", "onderdeel_2_kleine_nieuwbouwwoning": "114", "onderdeel_2_klein_rijksmonument": "233"},
         "2024": {"onderdeel_1": "15329", "onderdeel_2": "242", "onderdeel_2_kleine_nieuwbouwwoning": "103"},
         "2023": {"onderdeel_1": "14543", "onderdeel_2": "229", "onderdeel_2_kleine_nieuwbouwwoning": "97"},
@@ -147,7 +148,8 @@
         "2023-07-01": "71602",
         "2024-07-01": "73607",
         "2025-01-01": "77582",
-        "2026-01-01": "85806"
+        "2026-01-01": "85806",
+        "2027-01-01": "91384"
       },
       "huurprijstabel_per_ingangsdatum": {
         "2026-01-01": [
